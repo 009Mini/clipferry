@@ -9,7 +9,7 @@ Windows / Mac / iPhone / iPad 跨网共享剪贴板。电脑用 SyncClipboard，
 ## 为什么值得用
 
 - **跨网络**：四端通过 HTTPS 连接，不要求在同一 Wi-Fi。
-- **手机端够直接**：iPhone/iPad 切到元书，按「云粘贴」取文字、「云复制」发文字。
+- **手机端够直接**：iPhone/iPad 切到元书，按「云粘贴」取文字；「云复制」发送完整系统剪贴板，并回读核验。
 - **四端双向**：Windows、Mac 自动同步；iPhone、iPad 主动收发。Bark 只负责提醒。
 - **不换输入法**：小狼毫、鼠须管和元书都能保留，同步逻辑不绑定 Rime 配置。
 - **数据自持**：Worker、D1、R2 都在自己的 Cloudflare 账号；R2 桶保持私有。

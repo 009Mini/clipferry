@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360" role="img" aria-labelledby="title desc">
   <title id="title">元书脚本配置与操作示意</title>
-  <desc id="desc">在元书脚本变量填 syncServer、syncUser、syncPass。Windows 上传会发 Bark，手机云粘贴取回；云复制主动上传文字。</desc>
+  <desc id="desc">在元书脚本变量填 syncServer、syncUser、syncPass。Windows 上传会发 Bark，手机云粘贴取回；云复制上传完整系统剪贴板并回读核验。</desc>
   <rect width="900" height="360" rx="24" fill="#f0f5f4"/>
   <g font-family="'Microsoft YaHei UI','PingFang SC','Noto Sans CJK SC',sans-serif" fill="#15343a">
     <text x="32" y="52" font-size="28" font-weight="700">iPhone / iPad：先设变量，再点键盘按钮</text>
@@ -12,7 +12,7 @@
     <g font-size="15" fill="#365761"><text x="170" y="191">Worker 的 HTTPS 根地址</text><text x="170" y="236">同步用户名</text><text x="170" y="281">同步密码（私下录入）</text></g>
     <rect x="482" y="176" width="124" height="43" rx="10" fill="#174e5a"/><rect x="482" y="246" width="124" height="43" rx="10" fill="#174e5a"/>
     <g font-size="17" font-weight="700" fill="#fff"><text x="544" y="203" text-anchor="middle">云粘贴</text><text x="544" y="273" text-anchor="middle">云复制</text></g>
-    <g font-size="14" fill="#45616a"><text x="622" y="202">再点返回的文字上屏</text><text x="622" y="263">先选中或系统复制文字</text><text x="622" y="285">按下后上传；不触发 Bark</text></g>
+    <g font-size="14" fill="#45616a"><text x="622" y="202">再点返回的文字上屏</text><text x="622" y="263">先完整系统复制文字</text><text x="622" y="285">发送后回读核验；不触发 Bark</text></g>
     <text x="32" y="340" font-size="13" fill="#45616a">配置示意；菜单可能随元书版本变化。第一次请用普通面板，不开脚本里的 silent。</text>
   </g>
 </svg>
