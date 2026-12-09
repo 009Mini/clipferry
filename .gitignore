@@ -1,0 +1,47 @@
+node_modules/
+# Web 界面的构建产物（源码在 web/，由 `node web/build.mjs` 生成）
+/public/ui/
+.wrangler/
+dist/
+dev.vars
+*.log
+.DS_Store
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+/wrangler.local.toml
+/wrangler.local.*.toml
+/backups/
+/backup*.sql
+*.sqlite
+*.sqlite-*
+
+# 防误提交：wrangler r2 object put 语法错误会在项目根创建这些路径
+/history/
+/file/
+
+# 审计工作区（含本地绝对路径与调查报告），仅本地保留
+.audits/
+
+# dogfood 走查的输出（报告 + 截图 + 录像）：与 `.shots/` 同一条理由 —— 证据工件不进仓库，
+# 引用它的 `docs/progress.md` 会写明"仅本机保留"。
+dogfood-output/
+
+# 一次性审计/验证会话的提示词与报告（OMP 等）：含本机绝对路径与运行日志，同样仅本地保留。
+# 引用处（`docs/progress.md` §171）写明的也是"本地工件、不在仓库里"。
+/ui-v1-release-*.md
+
+# 视觉回归截图输出（test/manual/shoot.mjs）
+.shots/
+# 同一用途的带后缀目录（`.shots-v1-final` 这类按轮次命名的工作目录）：
+# 它们同样只是证据工件，不进仓库。加这条是为了让 `git status` 干净，
+# 也免得有人用 `git add -A` 把几十张 PNG 卷进提交（ADR D11 明确禁止 `-A`）。
+.shots-*/
+
+# 本地开发工具目录（预览配置等），不进仓库
+.claude/
+
+# 本地状态/审计台账（仅本机保留，不进仓库）
+/STATUS.md

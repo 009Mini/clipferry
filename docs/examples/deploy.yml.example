@@ -1,0 +1,196 @@
+# Optional manual deployment. Activate only in a private repository.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    uses: ./.github/workflows/quality.yml
+
+  deploy:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check required secrets
+        # 未配置凭据时给出可诊断的指引，而不是让后续 wrangler 步骤以
+        # "In a non-interactive environment, it's necessary to set a CLOUDFLARE_API_TOKEN…" 结束
+        # （该报错不提示"去仓库 Settings 配置"，首次使用容易卡住）。
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "缺少仓库 secrets:$missing"
+            echo "请在 Settings → Secrets and variables → Actions 中配置后重跑。"
+            echo "所需权限：Workers Scripts:Edit、D1:Edit、R2:Edit、Account Settings:Read。"
+            echo "（quality job 不需要这些凭据，其协议回归结果仍然有效。）"
+            exit 1
+          fi
+          echo "secrets 已配置"
+
+      - name: Resolve Cloudflare resources（按库名解析；缺失则创建）
+        id: resources
+        # 目的：**fork → 配好 secret → 跑一次 → 拿到可用地址**，不必先手工建资源、也不必把 id 填回仓库。
+        # 为什么 D1 只能"解析"、不能写死：D1 库**按 UUID 寻址**，而 id 只在创建那一刻产生 ⇒ 写死对
+        # 任何人都一定是错的（那是别人账号的 id）；绑定的静态声明必须写 id，故在这里注入 runner 的工作副本。
+        # 优先级：① 仓库变量 D1_DATABASE_ID 非空 → 直接用它；② 否则按 database_name 查；③ 查不到 → 默认创建
+        # （D1_BOOTSTRAP=false 改成 fail-fast）。创建会用 ::warning 显著标出（库被删后重跑会得到空库，不静默）。
+        # 逻辑在 tools/ci/resolve-resources.sh。
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PINNED_D1_ID: ${{ vars.D1_DATABASE_ID }}
+          ALLOW_BOOTSTRAP: ${{ vars.D1_BOOTSTRAP }}
+        run: bash tools/ci/resolve-resources.sh
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply D1 schema (idempotent)
+        # 按 **binding 名** `DB` 寻址：与 Worker 绑定、Migrate 步骤、`database_id` 注入三处同库
+        # （按库名 `syncclipboard` 寻址会与钉住的 database_id 解耦，迁移可能落在另一个同名库上）。
+        run: npx wrangler d1 execute DB --remote --file=./schema.sql
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # 已有库加列（幂等；schema.sql 的 CREATE IF NOT EXISTS 对老库不生效，见 tools/migrate-d1.mjs）。
+      # ⚠️ 顺序硬依赖：新代码的 INSERT/UPDATE 会写 TransferDataHash 这一列，列不存在 ⇒ 部署后每次写库都失败，
+      # 所以必须先迁移再 Deploy Worker。
+      - name: Migrate D1 (idempotent)
+        run: node tools/migrate-d1.mjs --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Resolve deploy switches
+        id: switches
+        # 把「仓库变量（Settings → Secrets and variables → Actions → Variables）」解析成**有效的部署开关**，
+        # 再传给后面的 Deploy 步骤。三个要点：
+        #   ① **默认值兜底**：变量没配时用 wrangler.toml 里的默认语义（UI_ENABLED=true 等）——
+        #      绝不能把空串绑给 Worker，那会覆盖掉配置里的默认值（wrangler-action 的 vars 输入按名取值）。
+        #   ② **取值校验**：布尔只接受 true/false、整数只接受非负且不超量级，写错了当场红；
+        #      否则会"静默按默认值跑"，与配置者预期相反。
+        #   ③ 变量值经 env 传入、结果经 step outputs 传出，都不拼进脚本文本，避免被当成代码执行。
+        # 同时写 GITHUB_ENV（供 shell 直接用同名变量）与 GITHUB_OUTPUT（供后续步骤的表达式引用）。
+        env:
+          IN_UI_ENABLED: ${{ vars.UI_ENABLED }}
+          IN_ENFORCE_STRONG_CREDENTIALS: ${{ vars.ENFORCE_STRONG_CREDENTIALS }}
+          IN_MAX_SAVED_HISTORY_COUNT: ${{ vars.MAX_SAVED_HISTORY_COUNT }}
+          IN_HISTORY_RETENTION_MINUTES: ${{ vars.HISTORY_RETENTION_MINUTES }}
+          IN_MAX_REQUEST_BODY_BYTES: ${{ vars.MAX_REQUEST_BODY_BYTES }}
+          IN_AUTH_RATE_LIMIT_WINDOW_MS: ${{ vars.AUTH_RATE_LIMIT_WINDOW_MS }}
+          IN_AUTH_RATE_LIMIT_MAX_FAILURES: ${{ vars.AUTH_RATE_LIMIT_MAX_FAILURES }}
+          IN_AUTH_RATE_LIMIT_BLOCK_MS: ${{ vars.AUTH_RATE_LIMIT_BLOCK_MS }}
+          IN_AUTH_RATE_LIMIT_BURST_WARN: ${{ vars.AUTH_RATE_LIMIT_BURST_WARN }}
+        run: bash tools/ci/resolve-switches.sh
+
+      - name: Deploy Worker
+        id: deploy
+        # 版本选择（2026-09-15）：
+        #   ① action 用 v4：它是 Node 24 运行时（v3 是 Node 20，GitHub 已发弃用警告）；
+        #   ② **不再钉 wrangler 版本**：仓库的 devDependency 已升到 `wrangler ^4`，action v4 的默认
+        #      wrangler 也是 v4 ⇒ 「测试用的」与「部署用的」是同一个大版本（此前仓库锁 v3、action 默认 v4，
+        #      必须显式钉住 3.114.17 以免分叉；工具链升级后这个钉子已无必要，反而会锁住升级）。
+        #      将来若再出现 devDependency 与 action 默认不一致，请显式钉回 devDependency 的版本。
+        uses: cloudflare/wrangler-action@v4
+        env:
+          # 上一步解析出的**有效值**（默认值已兜底、非法值已拦下）。action 的 `vars` 输入按名取值，
+          # 故这里必须与下面的名单逐字一致。
+          UI_ENABLED: ${{ steps.switches.outputs.UI_ENABLED }}
+          ENFORCE_STRONG_CREDENTIALS: ${{ steps.switches.outputs.ENFORCE_STRONG_CREDENTIALS }}
+          MAX_SAVED_HISTORY_COUNT: ${{ steps.switches.outputs.MAX_SAVED_HISTORY_COUNT }}
+          HISTORY_RETENTION_MINUTES: ${{ steps.switches.outputs.HISTORY_RETENTION_MINUTES }}
+          MAX_REQUEST_BODY_BYTES: ${{ steps.switches.outputs.MAX_REQUEST_BODY_BYTES }}
+          AUTH_RATE_LIMIT_WINDOW_MS: ${{ steps.switches.outputs.AUTH_RATE_LIMIT_WINDOW_MS }}
+          AUTH_RATE_LIMIT_MAX_FAILURES: ${{ steps.switches.outputs.AUTH_RATE_LIMIT_MAX_FAILURES }}
+          AUTH_RATE_LIMIT_BLOCK_MS: ${{ steps.switches.outputs.AUTH_RATE_LIMIT_BLOCK_MS }}
+          AUTH_RATE_LIMIT_BURST_WARN: ${{ steps.switches.outputs.AUTH_RATE_LIMIT_BURST_WARN }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # 把开关绑成 Worker 变量（`vars` 输入 = 按**名字**取同名环境变量的值）。
+          # 名单**只列在这里**：新增可调项时 = Resolve 步骤给默认值 + 这里加一行 + README 开关表加一行
+          # + `.dev.vars.example` 加一行（共四处，靠人记性 ⇒ 改的时候把变量名全文搜一遍）。
+          vars: |
+            UI_ENABLED
+            ENFORCE_STRONG_CREDENTIALS
+            MAX_SAVED_HISTORY_COUNT
+            HISTORY_RETENTION_MINUTES
+            MAX_REQUEST_BODY_BYTES
+            AUTH_RATE_LIMIT_WINDOW_MS
+            AUTH_RATE_LIMIT_MAX_FAILURES
+            AUTH_RATE_LIMIT_BLOCK_MS
+            AUTH_RATE_LIMIT_BURST_WARN
+
+      - name: Sync Basic Auth credentials
+        # 自动同步：在 GitHub Secrets 里配置了 USERNAME 与 PASSWORD 时写入 Cloudflare Worker；
+        # 未配置则本步骤**空跑跳过**（适合在本地用 `wrangler secret put` 手动管理凭据的用户）。
+        #
+        # ⚠️ **这个判断只能写在 shell 里，不能写成 `if:`**（2026-09-21 定案）：
+        # `secrets` 上下文**不允许**出现在 `jobs.<job_id>.steps[*].if`（它可用于 `env`）。
+        # `4551c16` 曾把 `if: ${{ secrets.USERNAME != '' … }}` 写在这里 ⇒ 整份 workflow 在**解析期**被
+        # GitHub 拒掉，表现是每次 push 的 run 都在 **0 秒**失败（"This run likely failed because of a
+        # workflow file issue"），于是 master 连续 4 次推送（`1e6f0c4`/`2012de4`/`fd19a17`/`4551c16`）
+        # **一次都没部署**（上一次成功是 `9e29cd0`）。而被那次改动删掉的注释恰好写着这条规则。
+        #
+        # 安全说明（不变）：
+        # - 凭据只注入本步骤的 env（不设 job 级 env），否则 `npm ci` 的 postinstall 脚本也能读到它们。
+        # - GitHub 会自动在日志中掩码 secrets 值。
+        # - 放在 Deploy 之后：先完成部署，确保 Worker 实体已存在。
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTH_USERNAME: ${{ secrets.USERNAME }}
+          AUTH_PASSWORD: ${{ secrets.PASSWORD }}
+        run: |
+          if [ -z "$AUTH_USERNAME" ] || [ -z "$AUTH_PASSWORD" ]; then
+            echo "未配置 USERNAME/PASSWORD secrets ⇒ 跳过同步（凭据由 wrangler secret 手动管理）"
+            exit 0
+          fi
+          printf '%s' "$AUTH_USERNAME" | npx wrangler secret put USERNAME
+          printf '%s' "$AUTH_PASSWORD" | npx wrangler secret put PASSWORD
+          echo "credentials synced to Worker"
+
+      - name: Smoke check（只读）
+        # 目标地址：优先仓库变量 DEPLOY_URL（自定义域名场景），否则用**上一步部署输出的地址**。
+        # 后者是 wrangler-action 的 `deployment-url` 输出 ⇒ 不再依赖手工配置，因此每次部署都会真跑
+        # （旧版这一步挂在 `if: vars.DEPLOY_URL != ''` 上，而该变量从未设置 ⇒ 一直静默跳过）。
+        #
+        # 断言全是**只读**的。**绝不** PUT /SyncClipboard.json —— 那会把线上当前剪贴板换掉。
+        # ① 未认证 /api/version → 401：鉴权中间件在（500 则明确报「凭据未配置」并失败）
+        # ② 已认证 /api/version → 200 且 body 等于 wrangler.toml 的 VERSION：凭据可用 **且**这次部署真生效
+        # ③ 已认证 /api/history/statistics → 200 JSON：D1 绑定与查询路径可用
+        # ④ 已认证 /SyncClipboard.json → 200 JSON：Meta /「当前 profile」读路径可用
+        # ⑤ 界面可达性按 UI_ENABLED 断言：true → /ui/ 的页面、入口 JS、样式与图标
+        #    各 200，且 Content-Type 对得上（守住 run_worker_first + ASSETS 转发链路 ——
+        #    它坏了界面就整片 404）；false → 挂载点必须 404
+        # 未配置 USERNAME/PASSWORD secrets 时 ②③④ 降级为 ::notice:: 跳过（本仓库按 README「方式 A」
+        # 把凭据只放在 Cloudflare —— 那是预期状态，不该让部署变红）。
+        env:
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+          DEPLOYED_URL: ${{ steps.deploy.outputs.deployment-url }}
+          SYNC_USER: ${{ secrets.USERNAME }}
+          SYNC_PASS: ${{ secrets.PASSWORD }}
+          # 界面开关的**实际生效值**（由 Resolve 步骤解析）——只用于决定断言该期望 200 还是 404
+          UI_ENABLED: ${{ steps.switches.outputs.UI_ENABLED }}
+        run: bash tools/ci/smoke-check.sh

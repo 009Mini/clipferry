@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" role="img" aria-labelledby="title desc">
+  <title id="title">四端共享一个 Cloudflare Worker</title>
+  <desc id="desc">Windows 与 Mac 自动同步，iPhone 与 iPad 使用元书手动传文字。Worker 把文字及历史存到 D1，把附件存到 R2，Bark 另发提醒。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse"><path d="m1 1 5 3-5 3" fill="none" stroke="#2c6b79" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <rect width="900" height="420" rx="24" fill="#f0f5f4"/>
+  <g font-family="'Microsoft YaHei UI','PingFang SC','Noto Sans CJK SC',sans-serif" fill="#15343a">
+    <text font-size="28" font-weight="700" x="32" y="52">不在同一网络，也能共用一份剪贴板</text>
+    <text font-size="15" fill="#45616a" x="32" y="84">四端分别连接同一个 HTTPS 地址；电脑关机不影响已上传内容。</text>
+    <g stroke-width="2" stroke="#d0dddb" fill="#fff">
+      <rect x="32" y="124" width="210" height="82" rx="13"/><rect x="32" y="228" width="210" height="82" rx="13"/>
+      <rect x="650" y="124" width="218" height="82" rx="13"/><rect x="650" y="228" width="218" height="82" rx="13"/>
+    </g>
+    <rect x="346" y="153" width="208" height="128" rx="16" fill="#174e5a"/>
+    <g fill="none" stroke="#2c6b79" stroke-width="2.5" marker-end="url(#arrow)">
+      <path d="M255 165h49l24 25" marker-start="url(#arrow)"/>
+      <path d="M255 269h49l24-25" marker-start="url(#arrow)"/>
+      <path d="M572 190l24-25h40"/><path d="M572 244l24 25h40"/>
+      <path d="M450 292v24"/>
+    </g>
+    <rect x="238" y="324" width="424" height="65" rx="13" fill="#fce8bf"/>
+    <g font-size="20" font-weight="700">
+      <text x="50" y="158">Windows / Mac</text><text x="50" y="262">iPhone / iPad</text>
+      <text x="668" y="158">D1 数据库</text><text x="668" y="262">R2 对象存储</text>
+      <text x="450" y="193" text-anchor="middle" fill="#fff">Cloudflare Worker</text>
+      <text x="258" y="352" fill="#59411c">Bark · 可选提醒</text>
+    </g>
+    <g font-size="14" fill="#45616a">
+      <text x="50" y="184">SyncClipboard · 实时同步</text><text x="50" y="288">元书 · 主动上传和取回文字</text>
+      <text x="668" y="184">最近一条、短文本、历史</text><text x="668" y="288">图片、文件、外部长文本</text>
+      <text x="450" y="220" text-anchor="middle" fill="#e2f9fa">校验账号 · 统一读写</text><text x="450" y="245" text-anchor="middle" fill="#e2f9fa">Durable Object 推桌面更新</text>
+      <text x="258" y="375" fill="#654c29">文字不默认外发；图片通知点击进入需登录的网页。</text>
+    </g>
+  </g>
+</svg>

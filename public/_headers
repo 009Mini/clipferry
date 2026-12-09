@@ -1,0 +1,45 @@
+# Cloudflare Workers 静态资源的响应头配置（`[assets]` 目录下的特殊文件，不会被当作资源发布）。
+#
+# 为什么需要它：Worker 只把静态资源转回去、自己不设头，所以这批文件的响应头只能在这里声明。两件事：
+#   1. **安全头**：整站同源、私有实例，故给最严的一套——脚本/样式只许本站、不许被嵌入、
+#      不开 inline（首帧主题脚本外置为 `/ui/js/theme-init.js` 正是为了这条）；
+#   2. **缓存**：代码资源没有内容指纹，每次导航都须重验证，允许用 ETag 返回 304。
+#      禁止直接复用旧代码：新 HTML 搭配旧模块会出现缺失功能和重复标题。
+#
+# ⚠️ 下面每一行的路径都是按挂载点写死的：改目录名必须同步这里。
+# `test/ui-guard.test.ts` 读这个文件：入口与哈希资源的缓存策略必须各有一条规则。
+
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' wss: ws:; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+
+# ── 带内容哈希的构建产物：长缓存 ──
+# `/ui/assets/*` 的文件名里带 esbuild 的内容哈希（见 web/build.mjs），内容变 ⇒ 文件名变，所以可以 immutable。
+/ui/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# ── 入口与无哈希的静态文件：每次重验证（ETag 命中返回 304）──
+# 入口 HTML 指向带哈希的资源：它必须重验证，否则部署后用户会拿着旧入口去请求已被清掉的旧哈希。
+/ui/
+  Cache-Control: public, no-cache, must-revalidate
+
+/ui/index.html
+  Cache-Control: public, no-cache, must-revalidate
+
+/ui/theme-init.js
+  Cache-Control: public, no-cache, must-revalidate
+
+# ── 品牌图标与 manifest ──
+/ui/brand/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/ui/manifest.webmanifest
+  Cache-Control: public, max-age=3600
+
+/robots.txt
+  Cache-Control: public, max-age=3600
