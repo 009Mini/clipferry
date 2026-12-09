@@ -59,9 +59,9 @@ npx wrangler secret put PASSWORD --config wrangler.local.toml
 先复制一条无隐私测试文字，例如 `四端同步测试 01`。电脑在线时会实时收到；电脑关机后，Cloudflare 和已上传内容仍工作，手机仍可云粘贴。
 
 <details>
-<summary>让 Intel Mac 上的 Codex 代做</summary>
+<summary>可选：让本机 Agent 全权限代做 Windows 或 Mac</summary>
 
-> 在这台 Intel Mac 上确认系统架构和版本，按官方 Releases 安装 `macos_x64` DMG。只配置现有 Worker 的 `/mac`；不要重部署 Cloudflare、改凭据或关闭系统安全策略。安装后只用无隐私文字验证；需要系统确认时停下来告诉我。
+> 在这台 Windows 或 Mac 上以完整权限替我完成 ClipFerry 客户端部署：先识别系统和 CPU 架构，从官方 SyncClipboard Releases 下载并安装对应版本；服务器类型选 SyncClipboard，Windows 填现有 Worker 的 `/win` 地址，Mac 填 `/mac` 地址，账号密码使用我提供的那一组（未提供就停下来问我）；开启「剪贴板同步」和「上传文字」，先不要开启图片、文件上传；安装后用无隐私文字验证上传、下载和本机剪贴板更新。不要重新部署 Cloudflare、修改 Worker 凭据或关闭系统安全策略，不要打印、记录或提交密码；遇到系统安装或安全确认弹窗时暂停并让我确认。完成后报告安装版本、验证结果和仍需我处理的事项。
 
 </details>
 
